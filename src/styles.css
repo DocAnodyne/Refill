@@ -1,0 +1,103 @@
+@import "tailwindcss";
+@source "./**/*.{tsx,ts}";
+ 
+@theme {
+  --font-sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+  --font-display: "Fraunces", "Iowan Old Style", Palatino, Georgia, serif;
+ 
+  --color-bg: #101614;
+  --color-surface: #1a2320;
+  --color-surface-2: #24302b;
+  --color-fg: #f3eee6;
+  --color-muted: #a3aea6;
+  --color-line: #31403a;
+  --color-coral: #e15b48;
+  --color-on-coral: #1a120f;
+  --color-sage: #3eae84;
+  --color-sand: #e0a15a;
+ 
+  --radius-lg: 1.25rem;
+}
+ 
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+ 
+  html,
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    min-height: 100%;
+  }
+ 
+  body {
+    font-family: var(--font-sans);
+    text-wrap: pretty;
+  }
+ 
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+ 
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+ 
+  :focus-visible {
+    outline: 2px solid var(--color-coral);
+    outline-offset: 3px;
+  }
+ 
+  ::selection {
+    background: var(--color-coral);
+    color: var(--color-on-coral);
+  }
+}
+ 
+.loupe {
+  box-shadow:
+    inset 0 0 48px rgb(16 22 20 / 0.55),
+    0 18px 40px rgb(0 0 0 / 0.35);
+}
+ 
+.loupe video {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+ 
+.loupe video.mirror-cam {
+  transform: translateZ(0) scaleX(-1);
+}
+ 
+.intro-loupe {
+  background: radial-gradient(circle at 50% 46%, #e8b4a8 0%, #c48478 58%, #6e403c 100%);
+}
+ 
+.intro-nail {
+  background: radial-gradient(ellipse at 50% 38%, #f6ddd6 0%, #e7b0a6 46%, #c47d76 100%);
+}
+ 
+@keyframes refill-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+ 
+.breathe {
+  animation: refill-breathe 2.2s ease-in-out infinite;
+}
+ 
+@media (prefers-reduced-motion: reduce) {
+  .breathe {
+    animation: none;
+  }
+}
