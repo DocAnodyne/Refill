@@ -150,6 +150,8 @@ export function createCrtEngine() {
   let weakSignal = false;
   let holdIssue: "dark" | "bright" | "glare" | "move" | null = null;
   const series: { t: number; redness: number }[] = [];
+  /** Frames collected after the user taps a spot; null when no tap is pending. */
+  let pick: { redness: number; luma: number }[] | null = null;
  
   function gate(): number {
     if (!baseline) return 3;
@@ -176,6 +178,7 @@ export function createCrtEngine() {
     manualClock = false;
     weakSignal = false;
     holdIssue = null;
+    pick = null;
     clearSeries();
   }
  
@@ -197,12 +200,12 @@ export function createCrtEngine() {
       if (holdIssue === "bright" || holdIssue === "glare")
         return "That spot is blown out. Tilt the nail slightly off the light.";
       if (holdIssue === "move") return "Hold still so the resting color can settle.";
-      return "Hold still. Learning the resting color.";
+      return "Hold still. Learning the resting color. Or tap the nail bed to set it now.";
     }
  
     switch (phase) {
       case "aiming":
-        return "Fill the ring with the nail bed, then begin.";
+        return "Tap the nail bed to take its color, or press Begin.";
       case "ready":
         return "Press the nail bed until the skin pales.";
       case "pressing":
@@ -264,6 +267,14 @@ export function createCrtEngine() {
       resetMeasure();
       phase = "calibrating";
     },
+    /** Take the resting color from the spot just tapped, without waiting for it to settle. */
+    pickColor() {
+      resetMeasure();
+      emaRed = null;
+      emaLuma = null;
+      pick = [];
+      phase = "calibrating";
+    },
     cancel() {
       resetMeasure();
       phase = "aiming";
@@ -311,6 +322,28 @@ export function createCrtEngine() {
         return snapshot(t);
       }
  
+      if (phase === "calibrating" && pick) {
+        if (luma < 42 || luma > 232) {
+          holdIssue = luma < 42 ? "dark" : "bright";
+          pick = [];
+          return snapshot(t);
+        }
+        holdIssue = null;
+        pick.push({ redness: rawRed, luma: rawLuma });
+        if (pick.length >= 6) {
+          const reds = pick.map((point) => point.redness);
+          baseline = {
+            redness: median(reds),
+            luma: median(pick.map((point) => point.luma)),
+            noise: stdev(reds),
+          };
+          pick = null;
+          readyAt = t;
+          phase = "ready";
+        }
+        return snapshot(t);
+      }
+
       if (phase === "calibrating") {
         if (calBegan < 0) calBegan = t;
         const lightOk = luma >= 42 && luma <= 232;

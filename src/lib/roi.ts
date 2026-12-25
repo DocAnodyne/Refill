@@ -83,6 +83,7 @@ function visibleSource(video: HTMLVideoElement): { sx: number; sy: number; sw: n
 export function sampleVideoFrame(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
+  spot: { x: number; y: number } = { x: 0.5, y: 0.5 },
 ): RoiSample | null {
   if (video.readyState < 2) return null;
   const source = visibleSource(video);
@@ -91,8 +92,8 @@ export function sampleVideoFrame(
   if (!context) return null;
  
   const diameter = ROI_FRACTION * Math.min(source.sw, source.sh);
-  const sx = source.sx + (source.sw - diameter) / 2;
-  const sy = source.sy + (source.sh - diameter) / 2;
+  const sx = source.sx + source.sw * spot.x - diameter / 2;
+  const sy = source.sy + source.sh * spot.y - diameter / 2;
   if (canvas.width !== SAMPLE || canvas.height !== SAMPLE) {
     canvas.width = SAMPLE;
     canvas.height = SAMPLE;

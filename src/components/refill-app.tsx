@@ -33,7 +33,7 @@ const INITIAL: CrtSnapshot = {
   nadir: null,
   elapsed: null,
   result: null,
-  message: "Fill the ring with the nail bed, then begin.",
+  message: "Tap the nail bed to take its color, or press Begin.",
   light: "ok",
   assist: "none",
 };
@@ -50,6 +50,8 @@ const KICKER: Record<Phase, string> = {
   inconclusive: "Unclear",
 };
  
+const CENTER = { x: 0.5, y: 0.5 };
+
 const primaryBtn =
   "inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-coral px-5 text-base font-medium text-on-coral transition-transform duration-150 active:scale-95 disabled:opacity-40";
 const ghostBtn =
@@ -83,6 +85,9 @@ export function RefillApp() {
   const streamRef = useRef<MediaStream | null>(null);
   const demoOriginRef = useRef(0);
   const soundOnRef = useRef(true);
+  /** Ring centre as a share of the loupe, as seen on screen. */
+  const [spot, setSpot] = useState(CENTER);
+  const spotRef = useRef(CENTER);
   const patientIdRef = useRef("");
   const audioRef = useRef<AudioContext | null>(null);
   const sigRef = useRef("");
@@ -121,7 +126,7 @@ export function RefillApp() {
       const sample =
         mode === "demo"
           ? demoSample(now - demoOriginRef.current)
-          : readCameraFrame(videoRef.current, grab);
+          : readCameraFrame(videoRef.current, grab, spotRef.current);
       if (!sample) return;
       paintSample(sample, ringRef.current, chipRef.current, discRef.current);
       const snap = engine.push(sample, now);
@@ -216,9 +221,30 @@ export function RefillApp() {
     streamRef.current = null;
     setTorchOn(false);
     setTorchAvailable(false);
+    resetSpot();
     setMode("intro");
   }
  
+  function pickSpot(x: number, y: number) {
+    const engine = engineRef.current;
+    if (mode !== "live" || !videoReady || !engine) return;
+    if (ui.phase === "pressing" || ui.phase === "blanched" || ui.phase === "refilling") return;
+    // Keep the whole ring inside the picture.
+    const half = ROI_FRACTION / 2;
+    const keep = (value: number) => Math.min(1 - half, Math.max(half, value));
+    const next = { x: keep(x), y: keep(y) };
+    setSpot(next);
+    // The front camera preview is mirrored, the frames are not.
+    spotRef.current = { x: facing === "user" ? 1 - next.x : next.x, y: next.y };
+    ensureAudio(audioRef);
+    engine.pickColor();
+  }
+
+  function resetSpot() {
+    setSpot(CENTER);
+    spotRef.current = CENTER;
+  }
+
   function begin() {
     ensureAudio(audioRef);
     if (mode === "demo") demoOriginRef.current = performance.now();
@@ -245,6 +271,7 @@ export function RefillApp() {
       streamRef.current = stream;
       if (video) await attachStream(video, stream);
       setFacing(next);
+      resetSpot();
       setTorchOn(false);
       setVideoReady(Boolean(video && video.videoWidth > 0));
       setStreamEpoch((value) => value + 1);
@@ -361,7 +388,7 @@ export function RefillApp() {
  
         <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1.05fr)_22rem] md:items-start md:gap-x-12 md:gap-y-8">
           <section className="flex flex-col gap-5 md:col-start-1 md:row-start-1 md:row-span-2">
-            <Loupe mode={mode} facing={facing} videoRef={videoRef} ringRef={ringRef} discRef={discRef} phase={ui.phase} />
+            <Loupe mode={mode} facing={facing} videoRef={videoRef} ringRef={ringRef} discRef={discRef} phase={ui.phase} spot={spot} onPick={pickSpot} />
  
             {mode !== "intro" ? (
               <div className="flex flex-col gap-3">
@@ -579,6 +606,8 @@ function Loupe({
   ringRef,
   discRef,
   phase,
+  spot,
+  onPick,
 }: {
   mode: Mode;
   facing: Facing;
@@ -586,10 +615,18 @@ function Loupe({
   ringRef: RefObject<HTMLDivElement | null>;
   discRef: RefObject<HTMLDivElement | null>;
   phase: Phase;
+  spot: { x: number; y: number };
+  onPick: (x: number, y: number) => void;
 }) {
   const ring = `${ROI_FRACTION * 100}%`;
   return (
-    <div className="loupe relative mx-auto aspect-square w-full max-w-72 overflow-hidden rounded-full md:max-w-sm">
+    <div
+      className="loupe relative mx-auto aspect-square w-full max-w-72 overflow-hidden rounded-full md:max-w-sm"
+      onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        onPick((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+      }}
+    >
       <video
         ref={videoRef}
         className={`absolute inset-0 h-full w-full object-cover ${facing === "user" ? "mirror-cam" : ""} ${mode === "live" ? "" : "invisible"}`}
@@ -610,11 +647,11 @@ function Loupe({
         <span className="absolute top-1/2 left-0 h-px w-3 -translate-y-1/2 bg-fg/70" />
         <span className="absolute top-1/2 right-0 h-px w-3 -translate-y-1/2 bg-fg/70" />
       </div>
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <div className="pointer-events-none absolute inset-0">
         <div
           ref={ringRef}
-          className={`rounded-full border-2 border-fg/80 ${phase === "calibrating" ? "breathe" : ""}`}
-          style={{ width: ring, height: ring }}
+          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-fg/80 ${phase === "calibrating" ? "breathe" : ""}`}
+          style={{ width: ring, height: ring, left: `${spot.x * 100}%`, top: `${spot.y * 100}%`, boxShadow: "0 0 0 2px rgba(243,238,230,0.9), 0 0 0 4px rgba(16,22,20,0.6)" }}
         />
       </div>
       {mode === "demo" ? (
@@ -649,7 +686,7 @@ function Clock({ ui }: { ui: CrtSnapshot }) {
  
 function Guide() {
   const steps = [
-    ["Frame", "Use the front camera. Hold the nail bed inside the ring, in warm even light."],
+    ["Frame", "Hold the nail bed in view, in warm even light. Tap it to move the ring there and take its color."],
     ["Blanch", "Press until the skin pales, then let go cleanly. Do not rub."],
     ["Return", "The clock starts at the palest moment and stops when the color comes back."],
   ];
@@ -919,10 +956,14 @@ async function attachStream(video: HTMLVideoElement, stream: MediaStream) {
   await video.play();
 }
  
-function readCameraFrame(video: HTMLVideoElement | null, canvas: HTMLCanvasElement): RoiSample | null {
+function readCameraFrame(
+  video: HTMLVideoElement | null,
+  canvas: HTMLCanvasElement,
+  spot: { x: number; y: number },
+): RoiSample | null {
   if (!video) return null;
   try {
-    return sampleVideoFrame(video, canvas);
+    return sampleVideoFrame(video, canvas, spot);
   } catch {
     return null;
   }
