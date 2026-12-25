@@ -899,7 +899,7 @@ async function openCamera(prefer: Facing): Promise<MediaStream> {
 function cameraErrorMessage(error: unknown): string {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") {
-    return "Camera permission was blocked. Allow it in your phone's app settings.";
+    return "Camera permission was blocked. Allow it in your browser or app settings.";
   }
   if (name === "NotFoundError" || name === "OverconstrainedError") {
     return "No usable camera was found.";
